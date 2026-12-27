@@ -49,3 +49,53 @@ test "same-document fragment navigation does not consume a form POST" {
     let blocked = navigate(mut c, mut p, 0, "http://127.0.0.1:8080/p#result", "", 0, 0)?
     assert blocked == .Some("{\"frameId\":\"target\",\"errorText\":\"net::ERR_ABORTED\"}") && c.nav.is_none()
 }
+
+test "navigation preserves backlog events queued by synchronous I/O during pagehide" {
+    provide { std.sys.Host } {
+        for history_cache in [false, true] {
+            let poller = std.sys.Poll.open()?
+            defer { std.sys.Poll.close(mut poller) ?? () }
+            let waker = poller.waker(std.sys.Token { raw: 1 })?
+            let cmds = std.sync.Channel.unbounded<net.Cmd>()
+            let tx = cmds.sink()
+            cmds.release()
+            let events = std.sync.Channel.unbounded<net.Event>()
+            let ev_tx = events.sink()
+            defer ev_tx.release()
+            let boot = net.Boot.make(move waker, 0.0, std.perf.now_ns(), [0u8; 32])
+            let p = web.Page.open(net.Handle.make(move tx, move events, move boot), web.PageOptions { scripts: true, visuals: false })
+            defer p.close()
+            let c = Cdp {
+                id: "target", config: CdpPageConfig { history_cache }, objects: Map.new(), functions: Map.new()
+                net: NetLog { reqs: Map.new() }, streams: Map.new(), cover: Coverage { used: Set.new() }
+                trace: Trace { events: std.bytes.Bytes.new(), before: Map.new() }, tx: std.bytes.Bytes.new(), rng: 0
+            }
+            c.frames.push(FrameRec { doc: 0, id: "target", loader: "first", url: "http://127.0.0.1:8080/one" })
+            let _ = p.set_content("<script>addEventListener('pagehide', () => { void document.cookie })</script><title>First</title>", "http://127.0.0.1:8080/one")
+            let head = net.Head {
+                status: 200, status_text: "OK", url: "http://127.0.0.1:8080/two", redirected: false
+                headers: [net.Header { name: "content-type", value: "text/html; charset=utf-8" }], protocol: "http/1.1"
+            }
+            if history_cache {
+                c.parkable = true
+                p.host.view.head = .Some(net.Head { url: "http://127.0.0.1:8080/one", ..head.clone() })
+            }
+            let _ = navigate(mut c, mut p, 0, "http://127.0.0.1:8080/two", "", 0, 0)?
+            let .Some(active) = c.nav.clone() else { assert false }
+            let nav_id = net.ReqId { raw: active.req }
+            p.host.backlog.push(.Data { id: nav_id, bytes: std.bytes.of_str("<!doctype html><title>Second</title><p id=ok>first") })
+            let _ = ev_tx.send(.Data { id: nav_id, bytes: std.bytes.of_str(" then second</p>") })
+            let _ = ev_tx.send(.Done { id: nav_id, bytes: [] })
+            let _ = ev_tx.send(.Cookies { id: net.ReqId { raw: active.req + 1 }, text: "" })
+            nav_head(mut c, mut p, head)
+            let drained = std.mem.take(mut p.host.backlog)
+            assert drained.len() == 3
+            for ev in move drained { p.host.on_event(move ev) }
+            let _ = p.catch_up()
+            assert p.host.io.next_id == active.req + 1
+            assert p.host.view.phase is .Complete
+            if history_cache { assert p.can_restore("first") }
+            assert p.evaluate("document.readyState + '|' + document.title + '|' + document.getElementById('ok').textContent")? == "\"complete|Second|first then second\""
+        }
+    }
+}
