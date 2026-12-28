@@ -242,6 +242,79 @@ test "RTL vertical-rl grid aligns block start right and inline end at the top" {
     check_vertical_grid_alignment(true,0.0)
 }
 
+test "vertical-rl grid baseline items stay inside their area in LTR and RTL" {
+    for rtl in [false,true] {
+        let p = page()
+        p.s.texts[0].writing_mode = .VerticalRl
+        if rtl { p.s.texts[0].direction = .Rtl }
+        let g = grid_spec([.Size(px(100.0))])
+        g.rows.tracks = [.Size(px(100.0)),.Size(px(100.0))]
+        let s = grid_box(move g)
+        s.column_gap = px(0.0)
+        s.row_gap = px(0.0)
+        s.width = px(200.0)
+        s.height = px(100.0)
+        let root = add(mut p,0,move s)
+        let first = sized(40.0,20.0)
+        first.justify_self = .Baseline
+        first.align_self = .Start
+        let a = add(mut p,root,move first)
+        let second = sized(40.0,40.0)
+        second.justify_self = .Baseline
+        second.align_self = .Start
+        let b = add(mut p,root,move second)
+        let t = solve(p)
+        let rx = rect(t,root).x
+        let ry = rect(t,root).y
+        assert rect(t,a).x - rx == 160.0
+        assert rect(t,b).x - rx == 60.0
+        assert rect(t,a).y - ry == 20.0
+        assert rect(t,b).y - ry == 0.0
+    }
+    // Single item with justify-self: baseline and align-self: start must not shift to -20.
+    let p = page()
+    p.s.texts[0].writing_mode = .VerticalRl
+    let g = grid_spec([.Size(px(100.0))])
+    g.rows.tracks = [.Size(px(200.0))]
+    let s = grid_box(move g)
+    s.width = px(200.0)
+    s.height = px(100.0)
+    let root = add(mut p,0,move s)
+    let child = sized(40.0,20.0)
+    child.justify_self = .Baseline
+    child.align_self = .Start
+    let x = add(mut p,root,move child)
+    let t = solve(p)
+    assert rect(t,x).x - rect(t,root).x == 160.0
+    assert rect(t,x).y - rect(t,root).y == 0.0
+}
+
+test "vertical-rl grid stretches auto width from block alignment, not inline alignment" {
+    let p = page()
+    p.s.texts[0].writing_mode = .VerticalRl
+    let g = grid_spec([.Size(px(100.0))])
+    g.rows.tracks = [.Size(px(200.0)),.Size(px(200.0))]
+    let s = grid_box(move g)
+    s.column_gap = px(0.0)
+    s.row_gap = px(0.0)
+    s.width = px(400.0)
+    s.height = px(100.0)
+    let root = add(mut p,0,move s)
+    let fit_box = style(.Block)
+    fit_box.align_self = .Start
+    fit_box.justify_self = .Stretch
+    let a = add(mut p,root,move fit_box)
+    let _ = add(mut p,a,sized(40.0,20.0))
+    let wide_box = style(.Block)
+    wide_box.align_self = .Stretch
+    wide_box.justify_self = .Start
+    let b = add(mut p,root,move wide_box)
+    let _ = add(mut p,b,sized(40.0,20.0))
+    let t = solve(p)
+    assert rect(t,a).w == 40.0
+    assert rect(t,b).w == 200.0
+}
+
 test "vertical grid resolves absolute lines on physical axes before self-alignment" {
     let p = page()
     p.s.texts[0].writing_mode = .VerticalRl
