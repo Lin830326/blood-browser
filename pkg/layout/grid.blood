@@ -1072,8 +1072,10 @@ pub fn Ctx.layout_grid(mut c:Ctx,b:u32,w:f32,h:f32,ph:f32,lo:f32,hi:f32,grows:bo
         let cw = span_size(g.x,a.col,a.cols)
         let ch = span_size(g.y,a.row,a.rows)
         let m = c.t.boxes[x].margin
-        let ax = self_align(c.st(x).justify_self,c.st(b).justify_items)
-        let ay = self_align(c.st(x).align_self,c.st(b).align_items)
+        let inline = self_align(c.st(x).justify_self,c.st(b).justify_items)
+        let block = self_align(c.st(x).align_self,c.st(b).align_items)
+        let ax = if g.vertical { block } else { inline }
+        let ay = if g.vertical { inline } else { block }
         let stretch = borrows(c,x,true) || stretches(ay) && c.st(x).height is .Auto && !c.margin_auto(x,0) && !c.margin_auto(x,2) && (!(c.t.boxes[x].kind is .Replaced) || c.has(x,W_FIELD)) && c.st(x).aspect == 0.0
         let ht = if stretch { within(ch - m.t - m.b,c.height_limits(x,ch)) } else { std.f32.NAN }
         let width = a.width

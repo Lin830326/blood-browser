@@ -215,6 +215,33 @@ test "grid cyclic percentage minima resolve against remaining space" {
     assert rect(t,x).w == 300.0
 }
 
+priv fn check_vertical_grid_alignment(rtl:bool,y:f32) {
+    let p = page()
+    p.s.texts[0].writing_mode = .VerticalRl
+    if rtl { p.s.texts[0].direction = .Rtl }
+    let g = grid_spec([.Size(px(100.0))])
+    g.rows.tracks = [.Size(px(200.0))]
+    let s = grid_box(move g)
+    s.width = px(200.0)
+    s.height = px(100.0)
+    let root = add(mut p,0,move s)
+    let child = sized(40.0,20.0)
+    child.justify_self = .End
+    child.align_self = .Start
+    let x = add(mut p,root,move child)
+    let t = solve(p)
+    assert rect(t,x).x - rect(t,root).x == 160.0
+    assert rect(t,x).y - rect(t,root).y == y
+}
+
+test "vertical-rl grid aligns block start right and inline end at the bottom" {
+    check_vertical_grid_alignment(false,80.0)
+}
+
+test "RTL vertical-rl grid aligns block start right and inline end at the top" {
+    check_vertical_grid_alignment(true,0.0)
+}
+
 test "vertical grid resolves absolute lines on physical axes before self-alignment" {
     let p = page()
     p.s.texts[0].writing_mode = .VerticalRl
