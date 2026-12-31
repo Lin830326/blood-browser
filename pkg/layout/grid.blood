@@ -1001,7 +1001,7 @@ priv fn row_needs(mut c:Ctx,mut g:Grid,b:u32,h:f32,mut out:Vec<Need>) {
         } else { a.height }
         let alignment = axis_align(c,b,a.b,g.vertical,false)
         if alignment is .Baseline && a.rows == 1 && !c.margin_auto(a.b,0) && !c.margin_auto(a.b,2) {
-            let base = or_else(item_baseline(c,a.b),a.height)
+            let base = row_baseline(c,a.b,g.vertical,a.height)
             g.y[a.row].ascent = fmax(g.y[a.row].ascent,base + m.t)
             g.y[a.row].descent = fmax(g.y[a.row].descent,a.height - base + m.b)
             minimum = fmax(minimum,g.y[a.row].ascent + g.y[a.row].descent - m.t - m.b)
@@ -1049,13 +1049,25 @@ priv fn measure_cells(mut c:Ctx,mut g:Grid,b:u32,ph:f32) {
             // A percentage height is of the rows, which aren't the grid's height.
             a.width = c.auto_width(x,cw,if c.st(x).pct_height && c.st(x).aspect > 0.0 { known_height(g.y,g.gy,a) } else { ph },avail,fit)
         }
+        if g.vertical && central_column(c,a,align) {
+            let start = if axis_reverse(c,b,true) { m.r } else { m.l }
+            g.x[a.col].ascent = fmax(g.x[a.col].ascent,start + half(a.width))
+        }
         a.height = if borrows(c,x,true) { 0.0 } else { c.height_at(x,a.width,cw,std.f32.NAN) }
     }
 }
 
-/// An item's baseline in a row. Vertical text has none across the page: it stands on its edge, in a vertical grid too.
-priv fn item_baseline(c:Ctx,x:u32) -> f32 {
-    if c.tx(x).mode is .HorizontalTb { c.t.boxes[x].baseline } else { std.f32.NAN }
+/// Synthesize a central baseline for vertical boxes in a vertical grid.
+/// Turned boxes in a horizontal row still stand on their border edge.
+priv fn row_baseline(c:Ctx,x:u32,vertical:bool,h:f32) -> f32 {
+    if c.tx(x).mode is .HorizontalTb { or_else(c.t.boxes[x].baseline,h) }
+    else if vertical { half(h) } else { h }
+}
+
+/// An empty vertical item has no line from which to take a block-axis baseline.
+priv fn central_column(c:Ctx,a:Cell,align:css.Align) -> bool {
+    align is .Baseline && a.cols == 1 && c.t.boxes[a.b].first == NONE &&
+        !(c.tx(a.b).mode is .HorizontalTb) && !c.margin_auto(a.b,1) && !c.margin_auto(a.b,3)
 }
 
 /// `grows`: `h` is shared out among the rows, but the grid gets higher when they need more.
@@ -1119,10 +1131,15 @@ pub fn Ctx.layout_grid(mut c:Ctx,b:u32,w:f32,h:f32,ph:f32,lo:f32,hi:f32,grows:bo
         c.set_relative(x,cw,ch)
         let left = if (if g.vertical { c.tx(b).mode is .VerticalRl | .SidewaysRl } else { c.tx(b).rtl }) { w - g.x[a.col].pos - cw } else { g.x[a.col].pos }
         c.t.boxes[x].x = c.left_edge(b) + left + m.l + c.w[x].rx + item_offset(c,b,x,true,ax,cw - width - m.l - m.r)
+        if g.vertical && central_column(c,a,ax) {
+            let reverse = axis_reverse(c,b,true)
+            let delta = g.x[a.col].ascent - half(width) - (if reverse { m.r } else { m.l })
+            c.t.boxes[x].x += if reverse { -delta } else { delta }
+        }
         // Vertical text that runs from right to left starts at the bottom.
         let top = if g.vertical && axis_reverse(c,b,false) { height - g.y[a.row].pos - ch } else { g.y[a.row].pos }
         let y_offset = if ay is .Baseline && a.rows == 1 && !c.margin_auto(x,0) && !c.margin_auto(x,2) {
-            g.y[a.row].ascent - or_else(item_baseline(c,x),c.t.boxes[x].h) - m.t
+            g.y[a.row].ascent - row_baseline(c,x,g.vertical,c.t.boxes[x].h) - m.t
         } else {
             item_offset(c,b,x,false,ay,ch - c.t.boxes[x].h - m.t - m.b)
         }

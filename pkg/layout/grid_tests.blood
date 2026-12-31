@@ -268,7 +268,8 @@ test "vertical-rl grid baseline items stay inside their area in LTR and RTL" {
         let ry = rect(t,root).y
         assert rect(t,a).x - rx == 160.0
         assert rect(t,b).x - rx == 60.0
-        assert rect(t,a).y - ry == 20.0
+        assert rect(t,a).y - ry == 10.0
+        assert rect(t,a).y + half(rect(t,a).h) == rect(t,b).y + half(rect(t,b).h)
         assert rect(t,b).y - ry == 0.0
     }
     // Single item with justify-self: baseline and align-self: start must not shift to -20.
@@ -758,5 +759,30 @@ test "a percentage row gap is part of the height that the rows gave the grid" {
         assert rect(t,root).h == want.0
         assert rect(t,second).y == want.1 && rect(t,third).y == want.2
         assert rect(t,second).h == 50.0
+    }
+}
+
+test "empty vertical grid items share a central block baseline across columns" {
+    for rl in [false,true] {
+        let p = page()
+        p.s.texts[0].writing_mode = if rl { .VerticalRl } else { .VerticalLr }
+        let g = grid_spec([.Size(px(100.0)),.Size(px(100.0))])
+        g.rows.tracks = [.Size(px(100.0))]
+        let s = grid_box(move g)
+        s.column_gap = px(0.0)
+        s.width = px(100.0)
+        s.height = px(200.0)
+        let root = add(mut p,0,move s)
+        let first = sized(40.0,20.0)
+        first.align_self = .Baseline
+        first.justify_self = .Start
+        let a = add(mut p,root,move first)
+        let second = sized(60.0,40.0)
+        second.align_self = .Baseline
+        second.justify_self = .Start
+        let b = add(mut p,root,move second)
+        let t = solve(p)
+        assert rect(t,a).x - rect(t,root).x == (if rl { 50.0 } else { 10.0 })
+        assert rect(t,a).x + 20.0 == rect(t,b).x + 30.0
     }
 }
