@@ -189,3 +189,22 @@ test "Windows fallback order puts Microsoft JhengHei and YaHei ahead of PostScri
     let .Some(ko_sans) = cjk_fallback_face(mut db,Query { families:["sans-serif"] },0xD55C,"ko",true) else { assert false; return }
     assert db.info(ko_sans).families[0] == "Malgun Gothic"
 }
+
+test "Windows neutral monospace prefers covering MS Gothic without changing other stacks" {
+    let db = windows_cjk_test_db()
+    db_add_entry(mut db,FaceInfo { families:["MS Gothic"],postscript:"MSGothic",coverage:[0x53F0,0x53F0] },0,0)
+    for lang in ["", "en-US", "ja-JP"] {
+        for generic in ["monospace", "ui-monospace"] {
+            let .Some(face) = cjk_fallback_face(mut db,Query { families:[generic.clone()] },0x53F0,lang,true) else { assert false; return }
+            assert db.info(face).families[0] == "MS Gothic"
+        }
+    }
+    let .Some(miss) = cjk_fallback_face(mut db,Query { families:["monospace"] },0x4E00,"",true) else { assert false; return }
+    assert db.info(miss).families[0] == "Microsoft YaHei"
+    let .Some(sans) = cjk_fallback_face(mut db,Query { families:["sans-serif","monospace"] },0x53F0,"en",true) else { assert false; return }
+    assert db.info(sans).families[0] == "Microsoft YaHei"
+    let .Some(serif) = cjk_fallback_face(mut db,Query { families:["serif"] },0x53F0,"",true) else { assert false; return }
+    assert db.info(serif).families[0] == "SimSun"
+    let named = fallback_order_for(mut db,Query { families:["DFKai-SB","monospace"] },0x53F0,false,true)
+    assert db.info(named[0]).families[0] == "DFKai-SB"
+}

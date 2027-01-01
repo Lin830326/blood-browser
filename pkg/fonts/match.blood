@@ -622,6 +622,7 @@ priv fn cjk_fallbacks_for(q: Query, lang: str, windows: bool) -> Vec<str> {
     }
     let out: Vec<str> = [move primary]
     if !has_cjk_lang {
+        if mono { out.push("ms gothic") }
         if serif {
             for f in ["simsun", "pmingliu", "yu mincho", "ms pmincho", "batang", "noto serif sc", "noto serif tc", "noto serif jp", "noto serif kr", "microsoft yahei", "microsoft jhenghei"] { out.push(f.clone()) }
         } else {
